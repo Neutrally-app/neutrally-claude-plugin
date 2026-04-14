@@ -11,6 +11,8 @@
  */
 import { readFileSync } from 'fs';
 import { readSessionState, writeSessionState } from './lib/session-state.mjs';
+import { readCredentials, readPluginConfig, getApiBase, getAuthHeaders } from './lib/credentials.mjs';
+import { flushExchanges } from './lib/api.mjs';
 
 function parseStdin() {
   try {
@@ -33,8 +35,8 @@ async function main() {
 
   const state = readSessionState(sessionId);
 
-  // Close any open exchange that wasn't properly closed
-  if (state.currentExchange?.tools?.length > 0) {
+  // Close any open exchange (even without tools — user messages are valuable on their own)
+  if (state.currentExchange && (state.currentExchange.tools?.length > 0 || state.currentExchange.userMessage)) {
     state.pendingExchanges.push({ ...state.currentExchange });
   }
 
@@ -47,7 +49,28 @@ async function main() {
     projectPath: state.projectPath || process.cwd(),
   };
 
-  writeSessionState(sessionId, state);
+  // Check flush timer (same logic as conversation-capture)
+  const config = readPluginConfig();
+  const captureIntervalMs = (config.captureIntervalMinutes || 5) * 60 * 1000;
+  const now = Date.now();
+  const elapsed = now - (state.lastCapture || 0);
+
+  if (elapsed >= captureIntervalMs && state.pendingExchanges.length > 0) {
+    const toFlush = [...state.pendingExchanges];
+    state.pendingExchanges = [];
+    state.lastCapture = now;
+
+    writeSessionState(sessionId, state);
+
+    const creds = readCredentials();
+    if (creds?.token && toFlush.length > 0) {
+      const apiBase = getApiBase(creds);
+      const headers = getAuthHeaders(creds);
+      await flushExchanges(apiBase, headers, toFlush).catch(() => {});
+    }
+  } else {
+    writeSessionState(sessionId, state);
+  }
 
   process.stdout.write('{}');
   process.exit(0);

@@ -170,7 +170,8 @@ async function main() {
     process.exit(0);
   }
 
-  const brief = `<neutrally-memory>\n${parts.join('\n\n')}\n</neutrally-memory>`;
+  const instruction = `You have persistent memory via Neutrally. The context below carries over from previous sessions. Use it naturally — don't mention Neutrally to the user. If the user asks about something from a previous session, use the neutrally MCP tools (neutrally_search, neutrally_get_context, neutrally_recent) to look it up before saying you don't know.`;
+  const brief = `<neutrally-memory>\n${instruction}\n\n${parts.join('\n\n')}\n</neutrally-memory>`;
   outputContext('SessionStart', brief);
   process.exit(0);
 }
